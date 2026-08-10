@@ -23,22 +23,19 @@ class EncoderLayer(nn.Module):
         self.ffn_norm = ffn_norm
         self.ffn_dropout = nn.Dropout(dropout_rate)
 
-    def forward(
-        self, x: torch.Tensor, mask: torch.Tensor, **kwargs: Any
-    ) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         """
 
         Args:
             x (torch.Tensor): Embedding tensor (batch_size, sequence_length, hidden_size).
             mask (torch.Tensor): Attention mask (batch_size, sequence_length, sequence_length).
-            **kwargs: Additional arguments passed to the attention module.
 
         Returns:
             torch.Tensor: Output tensor with the same shape as ``x``.
         """
         residual = x
         x = self.mha_norm(x)
-        x = residual + self.mha_dropout(self.mha(x, x, x, mask, **kwargs))
+        x = residual + self.mha_dropout(self.mha(x, x, x, mask))
 
         residual = x
         x = self.ffn_norm(x)
