@@ -21,6 +21,7 @@ packages = ["src/mt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
 
 [tool.uv.sources]
 torch = [
