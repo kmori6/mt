@@ -10,6 +10,8 @@ from torch.optim.lr_scheduler import LRScheduler
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from mt.training.history import TrainingHistory
+
 
 @dataclass
 class TrainerArguments:
@@ -57,6 +59,7 @@ class Trainer:
         self.optimizer = optimizer
         self.scheduler = scheduler
         self.scaler = scaler
+        self.history = TrainingHistory(self.args.out_dir)
         self.start_epoch = 0
         self.best_valid_loss = float("inf")
 
@@ -70,14 +73,15 @@ class Trainer:
             raise ValueError("Model must return a loss")
         return outputs
 
-    def train_epoch(self) -> float:
+    def train_epoch(self) -> dict[str, float]:
         self.model.train()
         self.optimizer.zero_grad(set_to_none=True)
         num_batches = len(self.train_dataloader)
         if num_batches == 0:
             raise ValueError("train_dataloader must not be empty.")
 
-        epoch_loss = 0.0
+        metric_sums: dict[str, torch.Tensor] = {}
+        metric_counts: dict[str, int] = {}
         for step, batch in tqdm(enumerate(self.train_dataloader, 1), total=num_batches, dynamic_ncols=True):
             outputs = self._forward_batch(batch)
             window_start = ((step - 1) // self.args.grad_accum_steps) * self.args.grad_accum_steps
@@ -94,20 +98,33 @@ class Trainer:
                 self.optimizer.zero_grad(set_to_none=True)
             if step % self.args.log_steps == 0:
                 msg = f"lr: {self.scheduler.get_last_lr()[0]:.6f}, "
-                for k, v in outputs.items():
-                    msg += f"{k}: {v.item():.3f}, "
+                for name, value in outputs.items():
+                    if value.numel() == 1:
+                        msg += f"{name}: {value.item():.3f}, "
                 tqdm.write(msg)
-            epoch_loss += outputs["loss"].item()
-        return epoch_loss / num_batches
+            for name, value in outputs.items():
+                if value.numel() != 1:
+                    continue
+                if name in metric_sums:
+                    metric_sums[name].add_(value.detach().float())
+                    metric_counts[name] += 1
+                else:
+                    metric_sums[name] = value.detach().float().clone()
+                    metric_counts[name] = 1
+
+        # NOTE: Epoch metrics are unweighted averages of per-batch metrics. They are intended for
+        # monitoring and may differ slightly from exact token-level averages.
+        return {name: (total / metric_counts[name]).item() for name, total in metric_sums.items()}
 
     @torch.inference_mode()
-    def validate_epoch(self) -> float:
+    def validate_epoch(self) -> dict[str, float]:
         self.model.eval()
         num_batches = len(self.valid_dataloader)
         if num_batches == 0:
             raise ValueError("valid_dataloader must not be empty.")
 
-        epoch_loss = 0.0
+        metric_sums: dict[str, torch.Tensor] = {}
+        metric_counts: dict[str, int] = {}
         for batch in tqdm(
             self.valid_dataloader,
             desc="validating",
@@ -116,8 +133,18 @@ class Trainer:
             dynamic_ncols=True,
         ):
             outputs = self._forward_batch(batch)
-            epoch_loss += outputs["loss"].item()
-        return epoch_loss / num_batches
+            for name, value in outputs.items():
+                if value.numel() != 1:
+                    continue
+                if name in metric_sums:
+                    metric_sums[name].add_(value.detach().float())
+                    metric_counts[name] += 1
+                else:
+                    metric_sums[name] = value.detach().float().clone()
+                    metric_counts[name] = 1
+
+        # NOTE: See train_epoch(); these are unweighted per-batch averages for monitoring.
+        return {name: (total / metric_counts[name]).item() for name, total in metric_sums.items()}
 
     def save_checkpoint(self, epoch: int) -> None:
         state = {
@@ -152,12 +179,16 @@ class Trainer:
     def train(self) -> None:
         self.args.out_dir.mkdir(parents=True, exist_ok=True)
         for epoch in tqdm(range(self.start_epoch, self.args.epochs), desc="Training", dynamic_ncols=True):
-            train_loss = self.train_epoch()
-            valid_loss = self.validate_epoch()
-            tqdm.write(
-                f"epoch {epoch + 1}/{self.args.epochs}, train loss: {train_loss:.3f}, valid loss: {valid_loss:.3f}"
-            )
+            train_metrics = self.train_epoch()
+            valid_metrics = self.validate_epoch()
+            train_summary = ", ".join(f"{name}: {value:.3f}" for name, value in train_metrics.items())
+            valid_summary = ", ".join(f"{name}: {value:.3f}" for name, value in valid_metrics.items())
+            tqdm.write(f"epoch {epoch + 1}/{self.args.epochs}, train [{train_summary}], valid [{valid_summary}]")
+
+            valid_loss = valid_metrics["loss"]
             if valid_loss < self.best_valid_loss:
                 self.best_valid_loss = valid_loss
                 torch.save(self.checkpoint_model.state_dict(), self.args.out_dir / "best_model.pt")
+            self.history.append(epoch + 1, train_metrics, valid_metrics)
+            self.history.save()
             self.save_checkpoint(epoch + 1)

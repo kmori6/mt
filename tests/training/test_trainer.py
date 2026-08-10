@@ -16,7 +16,12 @@ class _ToyModel(nn.Module):
         self.weight = nn.Parameter(torch.tensor(1.0))
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
-        return {"loss": (self.weight * x).square().mean()}
+        prediction = self.weight * x
+        return {
+            "loss": prediction.square().mean(),
+            "acc": (prediction > 0).float().mean(),
+            "logits": torch.stack([prediction, -prediction], dim=-1),
+        }
 
 
 class _ToyDataset(Dataset[dict[str, torch.Tensor]]):
@@ -48,12 +53,14 @@ def test_trainer_flushes_partial_accumulation_and_saves_compiled_model(tmp_path:
         ),
     )
 
-    train_loss = trainer.train_epoch()
-    valid_loss = trainer.validate_epoch()
+    train_metrics = trainer.train_epoch()
+    valid_metrics = trainer.validate_epoch()
     trainer.save_checkpoint(epoch=1)
 
     assert scheduler.last_epoch == 2
     assert raw_model.weight.grad is None
-    assert torch.isfinite(torch.tensor([train_loss, valid_loss])).all()
+    assert torch.isfinite(torch.tensor([train_metrics["loss"], valid_metrics["loss"]])).all()
+    assert train_metrics.keys() == {"loss", "acc"}
+    assert valid_metrics.keys() == {"loss", "acc"}
     checkpoint = torch.load(tmp_path / "checkpoint_epoch_1.pt", weights_only=True)
     assert checkpoint["model_state_dict"].keys() == {"weight"}
