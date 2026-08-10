@@ -14,6 +14,8 @@ from mt.modules.transformer.positional_encoding import PositionalEncoding
 
 
 class Transformer(nn.Module):
+    """Pre-normalized encoder-decoder Transformer for sequence-to-sequence modeling."""
+
     def __init__(
         self,
         vocab_size: int,
@@ -25,9 +27,15 @@ class Transformer(nn.Module):
         max_length: int = 4096,
         label_smoothing: float = 0.1,
         ignore_token_id: int = -100,
-    ):
+    ) -> None:
         super().__init__()
-        assert d_model % num_heads == 0, "d_model must be divisible by h"
+        if d_model <= 0:
+            raise ValueError(f"d_model must be positive, but got {d_model}.")
+        if num_heads <= 0:
+            raise ValueError(f"num_heads must be positive, but got {num_heads}.")
+        if d_model % num_heads != 0:
+            raise ValueError(f"d_model must be divisible by num_heads, but got {d_model} and {num_heads}.")
+
         d_k = d_model // num_heads  # d_k = d_v = d_model / h (as per paper)
         self.d_model = d_model
         self.ignore_token_id = ignore_token_id
@@ -99,7 +107,10 @@ class Transformer(nn.Module):
         self.linear = nn.Linear(d_model, vocab_size, bias=False)
         self.linear.weight = self.embedding.weight
 
-        self.loss_fn = nn.CrossEntropyLoss(reduction="sum", label_smoothing=label_smoothing)
+        self.loss_fn = nn.CrossEntropyLoss(
+            ignore_index=ignore_token_id,
+            label_smoothing=label_smoothing,
+        )
 
     def forward(
         self,
@@ -119,30 +130,19 @@ class Transformer(nn.Module):
             labels: Target labels (batch_size, tgt_seq_len).
 
         Returns:
-            ModelOutput with loss and stats (loss, acc).
+            dict[str, torch.Tensor]: Scalar loss and token accuracy.
         """
-        # Encode source sequence
         memory = self.encode(input_ids, attention_mask)
-        src_attention_mask = attention_mask[:, None, :].expand(-1, input_ids.shape[1], -1).bool()
+        target_length = decoder_input_ids.shape[1]
+        self_attention_mask = decoder_attention_mask[:, None, :].expand(-1, target_length, -1).bool().tril()
+        cross_attention_mask = attention_mask[:, None, :].expand(-1, target_length, -1).bool()
+        x_tgt = self.dropout(self.embed(decoder_input_ids))
+        output = self.decoder(memory, x_tgt, cross_attention_mask, self_attention_mask)
+        logits = self.logits(output)
 
-        # Decode target sequence
-        decoder_attention_mask = (
-            decoder_attention_mask[:, None, :].expand(-1, decoder_input_ids.shape[1], -1).tril()
-        )  # (batch_size, tgt_seq_len, tgt_seq_len)
-        cross_attention_mask = src_attention_mask[:, 0:1, :].expand(
-            -1, decoder_input_ids.shape[1], -1
-        )  # (batch_size, tgt_seq_len, src_seq_len)
-        x_tgt = self.embedding(decoder_input_ids) * math.sqrt(self.d_model)
-        x_tgt = x_tgt + self.positional_encoding(x_tgt)
-        x_tgt = self.dropout(x_tgt)
-        output = self.decoder(memory, x_tgt, cross_attention_mask, decoder_attention_mask)
-
-        logits = self.linear(output)
-
-        # loss
-        loss = self.loss_fn(logits.flatten(0, 1), labels.flatten()) / logits.shape[0]
+        loss = self.loss_fn(logits.flatten(0, 1), labels.flatten())
         valid_mask = labels != self.ignore_token_id
-        acc = (logits.argmax(-1)[valid_mask] == labels[valid_mask]).sum() / valid_mask.sum()
+        acc = (logits.argmax(dim=-1)[valid_mask] == labels[valid_mask]).float().mean()
 
         return {"loss": loss, "acc": acc}
 
