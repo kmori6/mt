@@ -1,8 +1,9 @@
-# Relative paths are resolved from experiments/wmt14 by train_transformer.py.
+# Relative paths are resolved from experiments/wmt14 by the experiment scripts.
 dataset:
   data_dir: data
   train_file: train.json
   valid_file: valid.json
+  test_file: test.json
   num_proc: 16
   preprocessing_batch_size: 1000
   # This is an experiment-level truncation limit, not a Transformer Base parameter.
@@ -54,6 +55,8 @@ evaluate:
   model_path: ${train.out_dir}/best_model.pt
   out_dir: results/evaluation
   beam_size: 4
+  length_buffer: 50
+  length_penalty: 0.6
 
 hydra:
   # Keep execution in the launch directory and suppress Hydra's timestamped
