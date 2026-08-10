@@ -33,8 +33,8 @@ train:
   seed: 42
   compile: true
   dataloader:
-    train_batch_size: 8
-    valid_batch_size: 8
+    train_batch_size: 64
+    valid_batch_size: 64
     num_workers: 2
     pin_memory: true
   optimizer:
@@ -43,8 +43,8 @@ train:
     max_grad_norm: 1.0
   scheduler:
     warmup_steps: 4000
-  epochs: 1
-  grad_accum_steps: 8
+  epochs: 5
+  grad_accum_steps: 4
   log_steps: 100
   out_dir: results/transformer
   # Set a checkpoint path to resume; null starts a new run.
