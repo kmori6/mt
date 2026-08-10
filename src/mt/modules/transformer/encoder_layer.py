@@ -1,7 +1,7 @@
-from typing import Any
-
 import torch
 import torch.nn as nn
+
+from mt.modules.transformer.multi_head_attention import MultiHeadAttention
 
 
 class EncoderLayer(nn.Module):
@@ -9,7 +9,7 @@ class EncoderLayer(nn.Module):
 
     def __init__(
         self,
-        mha: nn.Module,
+        mha: MultiHeadAttention,
         mha_norm: nn.Module,
         ffn: nn.Module,
         ffn_norm: nn.Module,

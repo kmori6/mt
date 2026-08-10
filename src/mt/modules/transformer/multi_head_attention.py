@@ -36,9 +36,7 @@ class MultiHeadAttention(nn.Module):
         self.w_v = nn.Linear(hidden_size, self.h_kv * self.d_k, bias=value_bias)
         self.w_o = nn.Linear(self.h * self.d_k, hidden_size, bias=output_bias)
 
-    def forward(
-        self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Tensor
-    ) -> torch.Tensor:
+    def forward(self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         """
 
         Args:
@@ -51,9 +49,7 @@ class MultiHeadAttention(nn.Module):
             torch.Tensor: Output tensor (batch_size, target_sequence_length, hidden_size).
         """
         q, k, v = self._forward_qkv(q, k, v)
-        x = self._forward_attention(
-            q, k, v, mask, scale=1 / math.sqrt(self.d_k), enable_gqa=self.h_kv < self.h
-        )
+        x = self._forward_attention(q, k, v, mask, scale=1 / math.sqrt(self.d_k), enable_gqa=self.h_kv < self.h)
         return x
 
     def forward_with_cache(
@@ -82,9 +78,7 @@ class MultiHeadAttention(nn.Module):
             k = torch.cat([cache.key, k], dim=2)
             v = torch.cat([cache.value, v], dim=2)
 
-        x = self._forward_attention(
-            q, k, v, mask, scale=1 / math.sqrt(self.d_k), enable_gqa=self.h_kv < self.h
-        )
+        x = self._forward_attention(q, k, v, mask, scale=1 / math.sqrt(self.d_k), enable_gqa=self.h_kv < self.h)
         return x, KVCache(key=k, value=v)
 
     def forward_with_static_cache(
@@ -159,15 +153,9 @@ class MultiHeadAttention(nn.Module):
                 (batch_size, num_heads, target_sequence_length, d_k).
         """
         batch_size, sequence_length = q.shape[:2]
-        return (
-            self.w_q(q)
-            .view(batch_size, sequence_length, self.h, self.d_k)
-            .transpose(1, 2)
-        )
+        return self.w_q(q).view(batch_size, sequence_length, self.h, self.d_k).transpose(1, 2)
 
-    def _forward_kv(
-        self, k: torch.Tensor, v: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+    def _forward_kv(self, k: torch.Tensor, v: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Project keys and values and split the hidden dimension into KV heads.
 
         Args:
@@ -181,16 +169,8 @@ class MultiHeadAttention(nn.Module):
                 (batch_size, num_kv_heads, source_sequence_length, d_k).
         """
         batch_size, sequence_length = k.shape[:2]
-        k = (
-            self.w_k(k)
-            .view(batch_size, sequence_length, self.h_kv, self.d_k)
-            .transpose(1, 2)
-        )
-        v = (
-            self.w_v(v)
-            .view(batch_size, sequence_length, self.h_kv, self.d_k)
-            .transpose(1, 2)
-        )
+        k = self.w_k(k).view(batch_size, sequence_length, self.h_kv, self.d_k).transpose(1, 2)
+        v = self.w_v(v).view(batch_size, sequence_length, self.h_kv, self.d_k).transpose(1, 2)
         return k, v
 
     def _forward_attention(

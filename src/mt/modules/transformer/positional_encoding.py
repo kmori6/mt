@@ -50,6 +50,8 @@ class PositionalEncoding(nn.Module):
 
     """
 
+    pe: torch.Tensor
+
     def __init__(self, hidden_size: int, max_length: int = 4096, base: float = 10000.0):
         super().__init__()
         self.hidden_size = hidden_size
@@ -87,9 +89,7 @@ class PositionalEncoding(nn.Module):
         if x.ndim < 2:
             raise ValueError(f"x must have at least 2 dimensions, but got shape {tuple(x.shape)}.")
         if x.shape[-1] != self.hidden_size:
-            raise ValueError(
-                f"x.shape[-1] must equal hidden_size ({self.hidden_size}), but got {x.shape[-1]}."
-            )
+            raise ValueError(f"x.shape[-1] must equal hidden_size ({self.hidden_size}), but got {x.shape[-1]}.")
         if offset < 0:
             raise ValueError(f"offset must be non-negative, but got {offset}.")
 

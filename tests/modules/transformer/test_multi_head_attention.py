@@ -91,9 +91,7 @@ def test_multi_head_attention_static_kv_cache_matches_cross_attention() -> None:
     cache_pointers = []
     key_projection_outputs = []
     value_projection_outputs = []
-    key_hook = module.w_k.register_forward_hook(
-        lambda _module, _inputs, output: key_projection_outputs.append(output)
-    )
+    key_hook = module.w_k.register_forward_hook(lambda _module, _inputs, output: key_projection_outputs.append(output))
     value_hook = module.w_v.register_forward_hook(
         lambda _module, _inputs, output: value_projection_outputs.append(output)
     )

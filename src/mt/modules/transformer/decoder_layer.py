@@ -54,15 +54,11 @@ class DecoderLayer(nn.Module):
         """
         residual = x_dec
         x_dec = self.self_mha_norm(x_dec)
-        x_dec = residual + self.self_mha_dropout(
-            self.self_mha(x_dec, x_dec, x_dec, mask_dec)
-        )
+        x_dec = residual + self.self_mha_dropout(self.self_mha(x_dec, x_dec, x_dec, mask_dec))
 
         residual = x_dec
         x_dec = self.cross_mha_norm(x_dec)
-        x_dec = residual + self.cross_mha_dropout(
-            self.cross_mha(x_dec, x_enc, x_enc, mask_enc)
-        )
+        x_dec = residual + self.cross_mha_dropout(self.cross_mha(x_dec, x_enc, x_enc, mask_enc))
 
         residual = x_dec
         x_dec = self.ffn_norm(x_dec)

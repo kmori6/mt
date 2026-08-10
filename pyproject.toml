@@ -38,5 +38,29 @@ explicit = true
 
 [dependency-groups]
 dev = [
+    "mypy>=1.19.1",
     "pytest>=9.1.1",
+    "ruff>=0.14.14",
 ]
+
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = [
+    "E203",  # flake8 + black
+    "W191", "E111", "E114", "E117",  # formatter
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+ignore_missing_imports = true
+exclude = ["^tmp/"]
