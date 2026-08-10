@@ -30,6 +30,12 @@ def test_transformer_initializes_layers_independently() -> None:
     assert not torch.equal(first_encoder_weight, second_encoder_weight)
     assert first_decoder_weight.data_ptr() != second_decoder_weight.data_ptr()
     assert not torch.equal(first_decoder_weight, second_decoder_weight)
+    torch.testing.assert_close(
+        model.embedding.weight.std(),
+        torch.tensor(model.d_model**-0.5),
+        rtol=0.2,
+        atol=0.0,
+    )
 
 
 def test_transformer_forward_handles_padding_and_propagates_gradients() -> None:

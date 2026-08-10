@@ -1,0 +1,80 @@
+# Relative paths are resolved from experiments/wmt14 by train_transformer.py.
+dataset:
+  data_dir: data
+  train_file: train.json
+  valid_file: valid.json
+  num_proc: 16
+  preprocessing_batch_size: 1000
+  # This is an experiment-level truncation limit, not a Transformer Base parameter.
+  max_length: 256
+
+tokenizer:
+  tokenizer_dir: results/tokenizer
+
+model:
+  # The tokenizer was trained with --vocab_size 8000. Startup validation fails
+  # early if the saved tokenizer and this value do not match.
+  vocab_size: 8000
+
+  # Transformer Base dimensions from Table 3 of Attention Is All You Need.
+  # https://arxiv.org/abs/1706.03762
+  d_model: 512
+  num_layers: 6
+  num_heads: 8
+  d_ff: 2048
+  dropout_rate: 0.1
+  label_smoothing: 0.1
+
+  # Positional-encoding capacity; dataset.max_length controls training truncation.
+  max_length: 4096
+  ignore_token_id: -100
+
+train:
+  seed: 42
+  compile: true
+  dataloader:
+    train_batch_size: 8
+    valid_batch_size: 8
+    num_workers: 2
+    pin_memory: true
+  optimizer:
+    lr: 7e-4
+    weight_decay: 1e-2
+    max_grad_norm: 1.0
+  scheduler:
+    warmup_steps: 4000
+  epochs: 1
+  grad_accum_steps: 8
+  log_steps: 100
+  out_dir: results/transformer
+  # Set a checkpoint path to resume; null starts a new run.
+  checkpoint_path: null
+
+evaluate:
+  model_path: ${train.out_dir}/best_model.pt
+  out_dir: results/evaluation
+  beam_size: 4
+
+hydra:
+  # Keep execution in the launch directory and suppress Hydra's timestamped
+  # output directory. Experiment artifacts are managed by Trainer instead.
+  # https://hydra.cc/docs/tutorials/basic/running_your_app/working_directory/
+  run:
+    dir: .
+  job:
+    chdir: false
+  output_subdir: null
+  # https://hydra.cc/docs/configure_hydra/logging/
+  job_logging:
+    version: 1
+    formatters:
+      simple:
+        format: "%(asctime)s - %(name)s - %(filename)s:%(lineno)d - %(levelname)s: %(message)s"
+    handlers:
+      console:
+        class: logging.StreamHandler
+        formatter: simple
+        stream: ext://sys.stdout
+    root:
+      handlers: [console]
+    disable_existing_loggers: false

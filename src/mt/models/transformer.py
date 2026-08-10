@@ -41,6 +41,11 @@ class Transformer(nn.Module):
         self.ignore_token_id = ignore_token_id
 
         self.embedding = nn.Embedding(vocab_size, d_model)
+        # Tensor2Tensor initializes shared token embeddings with std=d_model**-0.5;
+        # PyTorch's nn.Embedding default (std=1) produces severely overconfident
+        # initial logits when embeddings and the output projection share weights.
+        # https://github.com/tensorflow/tensor2tensor/blob/master/tensor2tensor/layers/modalities.py
+        nn.init.normal_(self.embedding.weight, mean=0.0, std=d_model**-0.5)
         self.positional_encoding = PositionalEncoding(d_model, max_length)
         self.dropout = nn.Dropout(dropout_rate)
 
